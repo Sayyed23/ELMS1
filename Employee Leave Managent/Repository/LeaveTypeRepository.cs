@@ -1,5 +1,6 @@
-﻿using Employee_Leave_Managent.Contracts;
+using Employee_Leave_Managent.Contracts;
 using Employee_Leave_Managent.Data;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,15 +23,33 @@ namespace Employee_Leave_Managent.Repository
             return Save();
         }
 
+        public async Task<bool> CreateAsync(LeaveType entity)
+        {
+            await _db.LeaveTypes.AddAsync(entity);
+            return await SaveAsync();
+        }
+
         public bool Delete(LeaveType entity)
         {
             _db.LeaveTypes.Remove(entity);
             return Save();
         }
 
+        public async Task<bool> DeleteAsync(LeaveType entity)
+        {
+            _db.LeaveTypes.Remove(entity);
+            return await SaveAsync();
+        }
+
         public ICollection<LeaveType> FindAll()
         {
             var leaveTypes = _db.LeaveTypes.ToList();
+            return leaveTypes;
+        }
+
+        public async Task<ICollection<LeaveType>> FindAllAsync()
+        {
+            var leaveTypes = await _db.LeaveTypes.ToListAsync();
             return leaveTypes;
         }
 
@@ -40,7 +59,18 @@ namespace Employee_Leave_Managent.Repository
             return leaveType;
         }
 
+        public async Task<LeaveType> FindByIdAsync(int id)
+        {
+            var leaveType = await _db.LeaveTypes.FindAsync(id);
+            return leaveType;
+        }
+
         public ICollection<LeaveType> GetEmployeeByLeaveType(int id)
+        {
+            throw new NotImplementedException();
+        }
+
+        public Task<ICollection<LeaveType>> GetEmployeeByLeaveTypeAsync(int id)
         {
             throw new NotImplementedException();
         }
@@ -51,9 +81,21 @@ namespace Employee_Leave_Managent.Repository
             return exist;
         }
 
+        public async Task<bool> isExistsAsync(int id)
+        {
+            var exist = await _db.LeaveTypes.AnyAsync(q => q.Id == id);
+            return exist;
+        }
+
         public bool Save()
         {
             var changes = _db.SaveChanges();
+            return changes > 0;
+        }
+
+        public async Task<bool> SaveAsync()
+        {
+            var changes = await _db.SaveChangesAsync();
             return changes > 0;
         }
 
@@ -61,6 +103,12 @@ namespace Employee_Leave_Managent.Repository
         {
             _db.LeaveTypes.Update(entity);
             return Save();
+        }
+
+        public async Task<bool> UpdateAsync(LeaveType entity)
+        {
+            _db.LeaveTypes.Update(entity);
+            return await SaveAsync();
         }
     }
 }

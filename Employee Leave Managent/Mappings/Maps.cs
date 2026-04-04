@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Employee_Leave_Managent.Data;
 using Employee_Leave_Managent.Data.Migrations;
 using Employee_Leave_Managent.Models;
@@ -13,11 +13,11 @@ namespace Employee_Leave_Managent.Mappings
     {
         public Maps()
         {
-            CreateMap<LeaveType, LeaveTypeVM>().ReverseMap();
-            CreateMap<LeaveRequest, LeaveRequestVM>().ReverseMap();
-            CreateMap<LeaveAllocation, LeaveAllocationVM>().ReverseMap();
-            CreateMap<LeaveAllocation, EditLeaveAllocationVM>().ReverseMap();
-            CreateMap<Employee, EmployeeVM>().ReverseMap();
+            CreateMap<LeaveType, LeaveTypeVM>().MaxDepth(32).ReverseMap();
+            CreateMap<LeaveRequest, LeaveRequestVM>().MaxDepth(32).ReverseMap();
+            CreateMap<LeaveAllocation, LeaveAllocationVM>().MaxDepth(32).ReverseMap();
+            CreateMap<LeaveAllocation, EditLeaveAllocationVM>().MaxDepth(32).ReverseMap();
+            CreateMap<Employee, EmployeeVM>().MaxDepth(32).ReverseMap();
         }
     }
 }

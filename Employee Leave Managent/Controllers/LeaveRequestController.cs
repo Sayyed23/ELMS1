@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Employee_Leave_Managent.Contracts;
 using Employee_Leave_Managent.Data;
 using Employee_Leave_Managent.Data.Migrations;
@@ -10,8 +10,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace Employee_Leave_Managent.Controllers
 {
@@ -23,13 +25,15 @@ namespace Employee_Leave_Managent.Controllers
         private readonly ILeaveAllocationRepository _leaveAllocRepo;
         private readonly IMapper _mapper;
         private readonly UserManager<Employee> _userManager;
+        private readonly ILogger<LeaveRequestController> _logger;
 
         public LeaveRequestController(
             ILeaveRequestRepository leaveRequestRepo,
             ILeaveTypeRepository leaveTypeRepo,
             ILeaveAllocationRepository leaveAllocRepo,
             IMapper mapper,
-            UserManager<Employee> userManager
+            UserManager<Employee> userManager,
+            ILogger<LeaveRequestController> logger
         )
         {
             _leaveRequestRepo = leaveRequestRepo;
@@ -37,6 +41,7 @@ namespace Employee_Leave_Managent.Controllers
             _leaveAllocRepo = leaveAllocRepo;
             _mapper = mapper;
             _userManager = userManager;
+            _logger = logger;
         }
 
         [Authorize(Roles ="Administrator")]
@@ -79,10 +84,24 @@ namespace Employee_Leave_Managent.Controllers
         public ActionResult Details(int id)
         {
             var leaveRequest = _leaveRequestRepo.FindById(id);
+            if (leaveRequest == null)
+            {
+                return NotFound();
+            }
+
+            var user = _userManager.GetUserAsync(User).Result;
+            var isAdministrator = User.IsInRole("Administrator");
+
+            if (!isAdministrator && leaveRequest.RequestingEmployeeId != user?.Id)
+            {
+                return Forbid();
+            }
+
             var model = _mapper.Map<LeaveRequestVM>(leaveRequest);
             return View(model);
         }
 
+[Authorize(Roles = "Administrator")]
         public ActionResult ApproveRequest(int id)
         {
             try
@@ -91,10 +110,24 @@ namespace Employee_Leave_Managent.Controllers
                 var leaveRequest = _leaveRequestRepo.FindById(id);
                 var employeeid = leaveRequest.RequestingEmployeeId;
                 var leaveTypeid = leaveRequest.LeaveTypeId;
-                var allocation = _leaveAllocRepo.GetLeaveAllocationsByEmployeeAndType(employeeid,leaveTypeid);
-                int daysRequested = (int)(leaveRequest.EndDate - leaveRequest.StartDate).TotalDays;
-                allocation.NumberOfDays = allocation.NumberOfDays - daysRequested;
+                var allocation = _leaveAllocRepo.GetLeaveAllocationsByEmployeeAndType(employeeid, leaveTypeid);
                 
+                int daysRequested = (int)(leaveRequest.EndDate - leaveRequest.StartDate).TotalDays + 1;
+
+                if (allocation == null)
+                {
+                    TempData["Error"] = "No leave allocation found for this employee.";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                if (allocation.NumberOfDays < daysRequested)
+                {
+                    TempData["Error"] = $"Insufficient days remaining. Requested: {daysRequested}, Available: {allocation.NumberOfDays}";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                allocation.NumberOfDays = allocation.NumberOfDays - daysRequested;
+
                 leaveRequest.Approved = true;
                 leaveRequest.ApprovedById = user.Id;
                 leaveRequest.DateActioned = DateTime.Now;
@@ -106,13 +139,14 @@ namespace Employee_Leave_Managent.Controllers
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Error approving leave request {Id}", id);
+                TempData["Error"] = "Something went wrong while approving the leave request.";
                 return RedirectToAction(nameof(Index));
             }
-            
         }
 
-        public ActionResult RejectRequest(int id)
-        {
+        [Authorize(Roles = "Administrator")]
+        public ActionResult RejectRequest(int id)        {
             try
             {
                 var user = _userManager.GetUserAsync(User).Result;
@@ -126,6 +160,8 @@ namespace Employee_Leave_Managent.Controllers
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Error rejecting leave request {Id}", id);
+                TempData["Error"] = "Something went wrong while rejecting the leave request.";
                 return RedirectToAction(nameof(Index));
             }
 
@@ -151,10 +187,11 @@ namespace Employee_Leave_Managent.Controllers
         [ValidateAntiForgeryToken]
         public ActionResult Create(CreateLeaveRequestVM model)
         {
+            Employee employee = null;
             try
             {
-                var startDate = Convert.ToDateTime(model.StartDate);
-                var endDate = Convert.ToDateTime(model.EndDate);
+                var startDate = DateTime.ParseExact(model.StartDate, "dd/MM/yyyy", CultureInfo.InvariantCulture);
+                var endDate = DateTime.ParseExact(model.EndDate, "dd/MM/yyyy", CultureInfo.InvariantCulture);
                 var leaveTypes = _leaveTypeRepo.FindAll();
                 var leaveTypeItems = leaveTypes.Select(q => new SelectListItem
                 {
@@ -167,19 +204,61 @@ namespace Employee_Leave_Managent.Controllers
                     return View(model);
                 }
 
-                if (DateTime.Compare(startDate, endDate) > 1)
+                if (DateTime.Compare(startDate, endDate) > 0)
                 {
                     ModelState.AddModelError("", "Start date cannot be further in the future than the end date");
                     return View(model);
                 }
 
-                var employee = _userManager.GetUserAsync(User).Result;
-                var allocation = _leaveAllocRepo.GetLeaveAllocationsByEmployeeAndType(employee.Id, model.LeaveTypeId);
-                int daysRequested = (int)(endDate - startDate).TotalDays;
+                employee = _userManager.GetUserAsync(User).Result;
+                var leaveType = _leaveTypeRepo.FindById(model.LeaveTypeId);
+                
+                if (leaveType == null)
+                {
+                    ModelState.AddModelError("", "Invalid leave type selected.");
+                    return View(model);
+                }
 
+                var allocation = _leaveAllocRepo.GetLeaveAllocationsByEmployeeAndType(employee.Id, model.LeaveTypeId);
+                
+                int defaultDays = leaveType.DefaultDays > 0 ? leaveType.DefaultDays : 15;
+                
+                // Auto-allocate if no allocation exists for this employee and leave type
+                if (allocation == null)
+                {
+                    var newAllocation = new LeaveAllocation
+                    {
+                        EmployeeId = employee.Id,
+                        LeaveTypeId = model.LeaveTypeId,
+                        NumberOfDays = defaultDays,
+                        Period = DateTime.Now.Year,
+                        DateCreated = DateTime.Now
+                    };
+                    var created = _leaveAllocRepo.Create(newAllocation);
+                    if (!created)
+                    {
+                        ModelState.AddModelError("", "Failed to create leave allocation. Please contact administrator.");
+                        return View(model);
+                    }
+                    // Re-fetch to get the saved entity with Id
+                    allocation = _leaveAllocRepo.GetLeaveAllocationsByEmployeeAndType(employee.Id, model.LeaveTypeId);
+                    if (allocation == null)
+                    {
+                        ModelState.AddModelError("", "Failed to retrieve leave allocation after creation. Please try again.");
+                        return View(model);
+                    }
+                }
+                // If allocation exists but has 0 or negative days, replenish it
+                else if (allocation.NumberOfDays <= 0)
+                {
+                    allocation.NumberOfDays = defaultDays;
+                    _leaveAllocRepo.Update(allocation);
+                }
+
+                int daysRequested = (int)(endDate - startDate).TotalDays + 1;
                 if (daysRequested > allocation.NumberOfDays) 
                 {
-                    ModelState.AddModelError("", "You do not have sufficient days for this request!");
+                    ModelState.AddModelError("", $"You do not have sufficient days for this request! You requested {daysRequested} day(s) but only have {allocation.NumberOfDays} day(s) available.");
                     return View(model);
                 }
 
@@ -194,7 +273,6 @@ namespace Employee_Leave_Managent.Controllers
                     LeaveTypeId = model.LeaveTypeId,
                     RequestComments = model.RequestComments
                 };
-
                 var leaveRequest = _mapper.Map<LeaveRequest>(leaveRequestModel);
                 var isSuccess = _leaveRequestRepo.Create(leaveRequest);
 
@@ -206,8 +284,9 @@ namespace Employee_Leave_Managent.Controllers
 
                 return RedirectToAction("MyLeave");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Error creating leave request for user {UserId}", employee?.Id);
                 ModelState.AddModelError("", "Something went wrong");
                 return View(model);
             }
@@ -215,10 +294,32 @@ namespace Employee_Leave_Managent.Controllers
 
         public ActionResult CancelRequest(int id)
         {
-            var leaveRequest = _leaveRequestRepo.FindById(id);
-            leaveRequest.Cancelled = true;
-            _leaveRequestRepo.Update(leaveRequest);
-            return RedirectToAction("MyLeave");
+            try
+            {
+                var leaveRequest = _leaveRequestRepo.FindById(id);
+                if (leaveRequest == null)
+                {
+                    return NotFound();
+                }
+
+                var user = _userManager.GetUserAsync(User).Result;
+                var isAdministrator = User.IsInRole("Administrator");
+
+                if (!isAdministrator && leaveRequest.RequestingEmployeeId != user?.Id)
+                {
+                    return Forbid();
+                }
+
+                leaveRequest.Cancelled = true;
+                _leaveRequestRepo.Update(leaveRequest);
+                return RedirectToAction("MyLeave");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error cancelling leave request {Id}", id);
+                TempData["Error"] = "Something went wrong while cancelling the leave request.";
+                return RedirectToAction("MyLeave");
+            }
         }
 
         // GET: LeaveRequestController/Edit/5

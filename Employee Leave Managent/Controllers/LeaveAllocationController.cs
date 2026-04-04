@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Employee_Leave_Managent.Contracts;
 using Employee_Leave_Managent.Data;
 using Employee_Leave_Managent.Models;
@@ -48,11 +48,21 @@ namespace Employee_Leave_Managent.Controllers
             return View(model);
         }
 
-        public ActionResult SetLeave(int id)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<ActionResult> SetLeave(int id)
         {
             var leaveType = _leaveRepo.FindById(id);
-            var employees = _userManager.GetUsersInRoleAsync("Employee").Result;
-            foreach (var emp in employees)
+            if (leaveType == null)
+            {
+                return NotFound();
+            }
+
+            var employees = await _userManager.GetUsersInRoleAsync("Employee");
+            var admins = await _userManager.GetUsersInRoleAsync("Administrator");
+            var allUsers = employees.Concat(admins).GroupBy(u => u.Id).Select(g => g.First()).ToList();
+            int count = 0;
+            foreach (var emp in allUsers)
             {
                 if (_leaveAllocationRepo.CheckAllocation(id, emp.Id))
                 {
@@ -68,21 +78,29 @@ namespace Employee_Leave_Managent.Controllers
                 };
                 var leaveallocation = _mapper.Map<LeaveAllocation>(allocation);
                 _leaveAllocationRepo.Create(leaveallocation);
+                count++;
             }
+            TempData["Message"] = $"Successfully allocated '{leaveType.Name}' to {count} employee(s).";
             return RedirectToAction(nameof(Index));
         }
 
-        public ActionResult ListEmployees()
+        public async Task<ActionResult> ListEmployees()
         {
-            var employees = _userManager.GetUsersInRoleAsync("Employee").Result;
+            var employees = await _userManager.GetUsersInRoleAsync("Employee");
             var model = _mapper.Map<List<EmployeeVM>>(employees);
             return View(model);
         }
 
         // GET: LeaveAllocationController/Details/5
-        public ActionResult Details(string id)
+        public async Task<ActionResult> Details(string id)
         {
-            var employee = _mapper.Map<EmployeeVM>(_userManager.FindByIdAsync(id).Result);
+            var user = await _userManager.FindByIdAsync(id);
+            if (user == null)
+            {
+                return NotFound();
+            }
+
+            var employee = _mapper.Map<EmployeeVM>(user);
             var allocations = _mapper.Map<List<LeaveAllocationVM>>
                 (_leaveAllocationRepo.GetLeaveAllocationsByEmployee(id));
             var model = new ViewLeaveAllocationVM
@@ -118,10 +136,13 @@ namespace Employee_Leave_Managent.Controllers
         public ActionResult Edit(int id)
         {
             var leaveAllocation = _leaveAllocationRepo.FindById(id);
+            if (leaveAllocation == null)
+            {
+                return NotFound();
+            }
             var model = _mapper.Map<EditLeaveAllocationVM>(leaveAllocation);
             return View(model);
         }
-
         // POST: LeaveAllocationController/Edit/5
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -134,14 +155,17 @@ namespace Employee_Leave_Managent.Controllers
                     return View(model);
                 }
                 var record = _leaveAllocationRepo.FindById(model.Id);
+                if (record == null)
+                {
+                    return NotFound();
+                }
                 record.NumberOfDays = model.NumberOfDays;
                 var isSuccess = _leaveAllocationRepo.Update(record);
                 if (!isSuccess)
                 {
-                    ModelState.AddModelError("", "Error while savng");
+                    ModelState.AddModelError("", "Error while saving");
                     return View(model);
-                }
-                return RedirectToAction(nameof(Details), new {id = model.EmployeeId});
+                }                return RedirectToAction(nameof(Details), new {id = model.EmployeeId});
             }
             catch
             {

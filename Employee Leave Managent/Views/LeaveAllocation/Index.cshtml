@@ -1,4 +1,4 @@
-﻿@model Employee_Leave_Managent.Models.CreateLeaveAllocationVM
+@model Employee_Leave_Managent.Models.CreateLeaveAllocationVM
 
 @{
     ViewData["Title"] = "Index";
@@ -6,6 +6,16 @@
 }
 
 <h1>Index</h1>
+
+@if (TempData["Message"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @TempData["Message"]
+        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+            <span aria-hidden="true">&times;</span>
+        </button>
+    </div>
+}
 
 <p>
     <a asp-action="Create">Create New</a>
@@ -29,9 +39,12 @@
             </td>            
             <td>
                 @*@Html.ActionLink("Allocate to Employees","SetLeave", new { id = item.Id }, new {@class = "btn btn-success"})*@ 
-                <a class="btn btn-outline-success" asp-action="SetLeave" asp-route-id="@item.Id">
-                    <i class="fa fa-pencil"></i> Allocate To Employees
-                </a>
+                <form asp-action="SetLeave" method="post" style="display:inline;">
+                    <input type="hidden" name="id" value="@item.Id" />
+                    <button type="submit" class="btn btn-outline-success" onclick="return confirm('Are you sure you want to allocate this leave type to ALL employees?')">
+                        <i class="fa fa-pencil"></i> Allocate To Employees
+                    </button>
+                </form>
             </td>
         </tr>
 }

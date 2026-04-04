@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -16,16 +16,20 @@ namespace Employee_Leave_Managent.Models
         [Display(Name = "Start Date")]
         [Required]
         [DataType(DataType.Date)]
+        [DisplayFormat(DataFormatString = "{0:dd/MM/yyyy}")]
         public DateTime StartDate { get; set; }
         [Display(Name = "End Date")]
         [Required]
         [DataType(DataType.Date)]
+        [DisplayFormat(DataFormatString = "{0:dd/MM/yyyy}")]
         public DateTime EndDate { get; set; }
         public LeaveTypeVM LeaveType { get; set; }
         public int LeaveTypeId { get; set; }
         [Display(Name = "Date Requested")]
+        [DisplayFormat(DataFormatString = "{0:dd/MM/yyyy}")]
         public DateTime DateRequested { get; set; }
         [Display(Name = "Date Actioned")]
+        [DisplayFormat(DataFormatString = "{0:dd/MM/yyyy}")]
         public DateTime DateActioned { get; set; }
         [Display(Name = "Approval State")]
         public bool? Approved { get; set; }

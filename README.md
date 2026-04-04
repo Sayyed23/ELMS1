@@ -20,7 +20,7 @@ Leave Management project is a .NET Core web application. When developing this ap
 - When completed, Run Website in Visual Studio to seed default Admin User
 - Login as admin user using: Username: admin@localhost.com | Password: Password1234!
 
-## Design Diagram
+## Design Diagram   
 ### Entity–relationship Diagram model
 ![ER diagram](https://user-images.githubusercontent.com/39452187/125213694-fe275e80-e2d0-11eb-8360-4352812eb95d.JPG)
 

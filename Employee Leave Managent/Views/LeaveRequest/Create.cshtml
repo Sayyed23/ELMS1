@@ -1,4 +1,4 @@
-﻿@model CreateLeaveRequestVM
+@model CreateLeaveRequestVM
 
 @{
     ViewData["Title"] = "Create";
@@ -21,14 +21,14 @@
                 <div class="col-md-6">
                     <div class="form-group">
                         <label asp-for="StartDate" class="control-label"></label>
-                        <input asp-for="StartDate" class="form-control datepicker" />
+                        <input asp-for="StartDate" class="form-control datepicker" readonly />
                         <span asp-validation-for="StartDate" class="text-danger"></span>
                     </div>
                 </div>
                 <div class="col-md-6">
                     <div class="form-group">
                         <label asp-for="EndDate" class="control-label"></label>
-                        <input asp-for="EndDate" class="form-control datepicker" />
+                        <input asp-for="EndDate" class="form-control datepicker" readonly />
                         <span asp-validation-for="EndDate" class="text-danger"></span>
                     </div>
                 </div>
@@ -48,14 +48,14 @@
 </div>
 
 <div>
-    <a asp-action="MyLeave">Back to List</a>
+    <a asp-action="MyLeave" class="btn btn-outline-secondary btn-block">Back to List</a>
 </div>
 
 @section Scripts{ 
     <script>
         $( function() {
             $(".datepicker").datepicker({
-                dateFomat:"yy-mm-dd"
+                dateFormat: "dd/mm/yy"
             });
         });
     </script>

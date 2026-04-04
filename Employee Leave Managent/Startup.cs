@@ -49,20 +49,19 @@ namespace Employee_Leave_Managent
 
             services.AddControllersWithViews();
             services.AddRazorPages();
+            services.AddDatabaseDeveloperPageExceptionFilter();
         }
 
         // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
         public void Configure(
             IApplicationBuilder app,
-            IWebHostEnvironment env,
-            UserManager<Employee> userManager,
-            RoleManager<IdentityRole> roleManager
+            IWebHostEnvironment env
         )
         {
             if (env.IsDevelopment())
             {
                 app.UseDeveloperExceptionPage();
-                app.UseDatabaseErrorPage();
+                app.UseMigrationsEndPoint();
             }
             else
             {
@@ -78,8 +77,7 @@ namespace Employee_Leave_Managent
             app.UseAuthentication();
             app.UseAuthorization();
 
-            // Fix the warning by adding Wait() to ensure completion before continuing
-            SeedData.Seed(userManager, roleManager);
+
 
             app.UseEndpoints(endpoints =>
             {
